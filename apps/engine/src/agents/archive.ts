@@ -159,8 +159,9 @@ export function scrubConfig(config: AgentConfig, agentId?: string): { config: Ag
     // them: the import drops all three and starts the copy on the receiving box's default.
     // Letting a coworker spend credit without asking, or create coworkers, are choices its owner made
     // for their own workspace, never ones a copy carries to someone else's. A pinned display names a
-    // screen of this machine. Its own backups name connections of this box.
-    return { config: { ...config, mcpServers, connectionId: null, paidDataAlwaysAllow: false, pinnedDisplay: null, backups: null, tools: { ...config.tools, createAgent: false } }, strippedKeys }
+    // screen of this machine. Its own backups name connections of this box. Its compaction threshold
+    // is a cost-sensitive preference of the source workspace and resets to Auto.
+    return { config: { ...config, mcpServers, connectionId: null, compactionTriggerTokens: null, paidDataAlwaysAllow: false, pinnedDisplay: null, backups: null, tools: { ...config.tools, createAgent: false } }, strippedKeys }
 }
 
 // The copy holds each connector's shape but neither its secrets nor its tokens, so leaving an

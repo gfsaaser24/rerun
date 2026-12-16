@@ -15,6 +15,7 @@ export {
     supportsBrowserFreshSession,
     supportsBrowserKeepConsentBanners,
     supportsAgentBackups,
+    supportsAgentCompaction,
     supportsModelRoutes,
     supportsReadOnly,
     supportsCoworkerIntro,
