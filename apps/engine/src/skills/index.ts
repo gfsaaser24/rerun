@@ -7,8 +7,12 @@ const MORE_IN_BRAIN = 'The company Brain holds skills you do not use yet: when n
 const DETAILED_CHARS = 4_000
 const COMPACT_CHARS = 2_000
 
+function singleLine(text: string): string {
+    return text.replace(/\s+/g, ' ').trim()
+}
+
 export function skillPreview(text: string, max: number): string {
-    return clipOnWord(text.replace(/\s+/g, ' ').trim(), max)
+    return clipOnWord(singleLine(text), max)
 }
 
 // The first lines describe when to use a skill. Keep as many other skills discoverable by
@@ -20,10 +24,12 @@ export function skillIndexLines<T extends SkillSummary>(skills: T[], line: (skil
     let remaining = DETAILED_CHARS
     let nameRoom = COMPACT_CHARS
     for (const skill of skills) {
-        const name = skillPreview(skill.name, 80) || skill.slug
+        const fullName = singleLine(skill.name) || skill.slug
+        const name = clipOnWord(fullName, 80)
         if (compact.length === 0) {
-            const description = skillPreview(skill.description, 160)
-            if (name !== skill.name || description !== skill.description) shortened = true
+            const fullDescription = singleLine(skill.description)
+            const description = clipOnWord(fullDescription, 160)
+            if (name !== fullName || description !== fullDescription) shortened = true
             const text = line(skill, name, description)
             if (text.length + 1 <= remaining) {
                 detailed.push(text)

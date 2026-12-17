@@ -19,10 +19,12 @@ async function skillsInPrompt(id: string) {
 
 describe('skill discovery in the coworker prompt', () => {
     it('keeps a small skill index complete without loading procedures', async () => {
-        await writeSkill('small', 'Client Report', 'Format weekly client metrics.', 'Write report.')
+        await writeSkill('small', 'Client Report', 'Format weekly\nclient metrics.\n', 'Write report.')
         const block = await skillsInPrompt('small')
         expect(block).toContain('- Client Report (slug: client-report): Format weekly client metrics.')
         expect(block).not.toContain('Other skills (names only)')
+        expect(block).not.toContain('Additional skills not listed')
+        expect(block).not.toContain('skill_list')
         expect(block).not.toContain('Write report.')
     })
 
