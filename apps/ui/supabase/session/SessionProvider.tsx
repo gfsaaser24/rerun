@@ -1,6 +1,6 @@
 'use client'
 
-import { isAdminEmail } from '@/lib/auth/admin-emails'
+import { personProperties } from '@/lib/analytics'
 import { Database } from '@/app/api/database.types'
 import { routes } from '@/lib/routes'
 import { resetCrisp } from '@/lib/crisp'
@@ -18,9 +18,9 @@ import { clearTabWorkspace, forgetHostWorkspace, installWorkspaceHeader, pinTabW
 import { PHONE_STATUS_COLUMNS, phoneStatusOf, type PhoneStatus } from '@rerun/cloud/phone'
 import { awaitSignupStamp } from '@/supabase/session/signup-stamp'
 import { Session } from '@supabase/supabase-js'
-import { track, readAttribution, getCookie, identifyPerson, setSharedCookie, deleteSharedCookie } from '@rerun/analytics/client'
+import { track, readAttribution, getCookie, identifyPerson, joinWorkspaceGroup, setSharedCookie, deleteSharedCookie } from '@rerun/analytics/client'
 import { experimentProperties, readExperimentCookie, STALE_EXPERIMENT_PROPERTIES } from '@rerun/analytics/experiments'
-import { SIGNUP_INTENT_COOKIE, type SignupMethod } from '@rerun/analytics'
+import { SIGNUP_INTENT_COOKIE, prefixedAttribution, type SignupMethod } from '@rerun/analytics'
 import { reportAffiliateSignup } from '@rerun/contracts'
 import { clearSessionHintCookie, reportAdConversion } from '@rerun/contracts/browser'
 import posthog from 'posthog-js'
@@ -170,6 +170,7 @@ export function SessionProvider({ children, initial = null, hostScope = null }: 
                 clearTabWorkspace()
                 // Every event until the new workspace loads would otherwise carry the one left behind.
                 posthog.unregister('workspace_id')
+                posthog.resetGroups()
             }
 
             if (event === 'SIGNED_OUT') {
@@ -254,40 +255,38 @@ export function SessionProvider({ children, initial = null, hostScope = null }: 
     }, [workspaceId, workspace?.onboarded_at, answersReads])
     const refreshWorkspaceAnswers = useCallback(() => setAnswersReads(reads => reads + 1), [])
 
-    // `is_internal` lets PostHog filter the team out of every funnel, and the $set_once UTMs
+    // `personProperties` flags the team so PostHog filters it out of every funnel, and the $set_once UTMs
     // freeze first-touch attribution on the person even when the event-level cookie is gone.
     useEffect(() => {
         const email = session?.user?.email
         if (email) {
-            const attribution = readAttribution()
-            identifyPerson(
-                email,
-                { email, is_internal: isAdminEmail(email) },
-                {
-                    initial_utm_source: attribution.utm_source,
-                    initial_utm_campaign: attribution.utm_campaign,
-                    initial_referrer_domain: attribution.referrer_domain,
-                },
-            )
+            identifyPerson(email, personProperties(email), prefixedAttribution('initial_', readAttribution().first))
         }
     }, [session?.user?.email])
 
     // Super property: every client event carries the workspace it happened in, which is the id
-    // Stripe metadata and the server-side lifecycle events are keyed on. Cleared by
+    // Stripe metadata and the server-side lifecycle events are keyed on. The group is what PostHog
+    // counts per workspace with, the server's events joining the same one. Both cleared by
     // posthog.reset() on sign-out.
     useEffect(() => {
-        if (workspace?.id) posthog.register({ workspace_id: workspace.id })
-    }, [workspace?.id])
+        if (!workspace?.id) return
+        posthog.register({ workspace_id: workspace.id })
+        joinWorkspaceGroup(workspace.id, { name: workspace.name })
+    }, [workspace?.id, workspace?.name])
 
     // The A/B test arm is drawn on the landing and lives in the `rerun-ab` cookie, set on `.rerun.build`:
     // reading it again here is what makes the app's events carry the arm, from signup to activation.
     // Relying on PostHog's super property propagation would not be enough, its persistence is
     // `localStorage+cookie` and localStorage does not cross subdomains. Replayed on every identity
-    // change, because `posthog.reset()` clears them.
+    // change, because `posthog.reset()` clears them. The person property, set once, is what splits
+    // `trial_started`, sent by the server without any super property, even when the landing's
+    // anonymous person was never merged into this one.
     useEffect(() => {
         for (const stale of STALE_EXPERIMENT_PROPERTIES) posthog.unregister(stale)
         const properties = experimentProperties(readExperimentCookie())
-        if (Object.keys(properties).length > 0) posthog.register(properties)
+        if (Object.keys(properties).length === 0) return
+        posthog.register(properties)
+        posthog.setPersonProperties(undefined, properties)
     }, [session?.user?.id])
 
     // The trial test is drawn from the workspace, so only a workspace still facing the offer is
@@ -315,7 +314,9 @@ export function SessionProvider({ children, initial = null, hostScope = null }: 
             deleteSharedCookie(SIGNUP_INTENT_COOKIE)
             return
         }
-        track('account_created', { method, ...readAttribution() })
+        // The first touch is frozen on the person and rides every event as `ft_*`, the last one follows the latest campaign it came on.
+        const { first, last } = readAttribution()
+        track('account_created', { method, ...prefixedAttribution('last_', last) }, { setOnce: prefixedAttribution('initial_', first), set: prefixedAttribution('last_', last) })
         // The only moment an affiliate can be credited: the referral cookie is still there, and
         // this effect is the one place that knows the account is new rather than merely signed in.
         reportAffiliateSignup({ email: authUser.email, externalUserId: authUser.id })

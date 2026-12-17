@@ -3263,6 +3263,7 @@ export type Database = {
       rerun_usage_events: {
         Row: {
           billed: boolean
+          billed_micros: number | null
           cost_micros: number
           created_at: string
           engine_agent_id: string | null
@@ -3277,6 +3278,7 @@ export type Database = {
         }
         Insert: {
           billed?: boolean
+          billed_micros?: number | null
           cost_micros?: number
           created_at?: string
           engine_agent_id?: string | null
@@ -3291,6 +3293,7 @@ export type Database = {
         }
         Update: {
           billed?: boolean
+          billed_micros?: number | null
           cost_micros?: number
           created_at?: string
           engine_agent_id?: string | null
@@ -5157,6 +5160,7 @@ export type Database = {
       workspaces: {
         Row: {
           addons_current_period_end: string | null
+          attribution: Json | null
           boxes_archived_at: string | null
           boxes_deleted_at: string | null
           boxes_disabled_at: string | null
@@ -5217,6 +5221,7 @@ export type Database = {
         }
         Insert: {
           addons_current_period_end?: string | null
+          attribution?: Json | null
           boxes_archived_at?: string | null
           boxes_deleted_at?: string | null
           boxes_disabled_at?: string | null
@@ -5277,6 +5282,7 @@ export type Database = {
         }
         Update: {
           addons_current_period_end?: string | null
+          attribution?: Json | null
           boxes_archived_at?: string | null
           boxes_deleted_at?: string | null
           boxes_disabled_at?: string | null

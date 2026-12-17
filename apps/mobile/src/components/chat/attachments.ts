@@ -1,5 +1,6 @@
 import { MAX_UPLOAD_FILE_BYTES } from '@rerun/contracts'
 import type { FileUIPart } from 'ai'
+import type { ImagePickerAsset } from 'expo-image-picker'
 
 import { ApiError, type Caller } from '@/api/client'
 import { uploadChatFile } from '@/api/uploads'
@@ -14,6 +15,12 @@ export const isImage = (attachment: { mimeType: string }) => attachment.mimeType
 
 export function imageAttachment(uri: string, index: number): ComposerAttachment {
     return { uri, name: uri.split('/').pop() || `photo-${index + 1}.jpg`, mimeType: 'image/jpeg' }
+}
+
+// What the gallery handed over: a photo comes back a JPEG, a video keeps its own name and type.
+export function libraryAttachment(asset: Pick<ImagePickerAsset, 'uri' | 'type' | 'mimeType' | 'fileName' | 'fileSize'>, index: number): ComposerAttachment {
+    if (asset.type !== 'video') return { ...imageAttachment(asset.uri, index), size: asset.fileSize }
+    return { uri: asset.uri, name: asset.fileName || asset.uri.split('/').pop() || `video-${index + 1}.mp4`, mimeType: asset.mimeType ?? 'video/mp4', size: asset.fileSize }
 }
 
 // What fits next to the attachments already there: the room left, and nothing over the upload limit.
@@ -35,10 +42,18 @@ export function attachFailureMessage(error: unknown): string {
     return translatorFor('mobileChat')('pane.attachConnectionLost')
 }
 
+// Uploads share one connection to the hub: sent together, big videos starve each other until the phone
+// gives up on one of them. One after the other, each has the whole connection.
+export async function oneAfterAnother<T, R>(items: readonly T[], run: (item: T) => Promise<R>): Promise<R[]> {
+    const results: R[] = []
+    for (const item of items) results.push(await run(item))
+    return results
+}
+
 // The files go to the coworker's folder before the message, which only names their paths. The parts
 // stay on the phone, for the bubble to show what was just sent.
 export async function uploadAttachments(caller: Caller, agentId: string, attachments: ComposerAttachment[]): Promise<{ paths: string[]; files: FileUIPart[] }> {
-    const paths = await Promise.all(attachments.map(attachment => uploadChatFile(caller, agentId, attachment.uri, attachment.name)))
+    const paths = await oneAfterAnother(attachments, attachment => uploadChatFile(caller, agentId, attachment.uri, attachment.name))
     const files = attachments.map(attachment => ({ type: 'file' as const, mediaType: attachment.mimeType, filename: attachment.name, url: attachment.uri }))
     return { paths, files }
 }

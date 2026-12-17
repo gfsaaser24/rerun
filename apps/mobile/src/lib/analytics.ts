@@ -1,4 +1,4 @@
-import type { AnalyticsEventMap, EventName } from '@rerun/analytics'
+import { WORKSPACE_GROUP, type AnalyticsEventMap, type EventName, type OnboardingProfile } from '@rerun/analytics'
 import PostHog from 'posthog-react-native'
 
 import { environment } from '@/config/environment'
@@ -27,17 +27,29 @@ export const posthog = new PostHog(POSTHOG_TOKEN || UNSET_TOKEN, {
 })
 posthog.register(SUPER_PROPERTIES)
 
-export function track<E extends EventName>(event: E, properties: AnalyticsEventMap[E]) {
-    posthog.capture(event, properties as Record<string, string | number | boolean | null>)
+// `set` lands on the person, as the web's `track` does.
+export function track<E extends EventName>(event: E, properties: AnalyticsEventMap[E], options?: { set?: OnboardingProfile }) {
+    posthog.capture(event, { ...(properties as Record<string, string | number | boolean | null>), ...(options?.set && { $set: options.set }) })
 }
 
-// Same distinct id as the web, the account's email, a phone-born account's placeholder included.
+// Same distinct id as the web, the account's email, a phone-born account's placeholder included. A
+// person met on a staging or development build is flagged for the internal cohort of PostHog; a
+// production build never writes the flag, so one set by hand stays.
 export function identifyPerson(email: string) {
-    posthog.identify(email, { $set: { email, is_internal: environment.name !== 'production' } })
+    const internal = environment.name !== 'production'
+    posthog.identify(email, { $set: { email, ...(internal && { $internal_or_test_user: true }) } })
 }
 
+// The group is the web's and the server's: PostHog counts a workspace's events across all three.
 export function registerWorkspace(workspaceId: number) {
     posthog.register({ workspace_id: workspaceId })
+    joinWorkspaceGroup(workspaceId)
+}
+
+// Every event after this carries the workspace as its PostHog group; `properties` land on the group.
+export function joinWorkspaceGroup(workspaceId: number, properties?: OnboardingProfile) {
+    if (properties) posthog.group(WORKSPACE_GROUP, String(workspaceId), properties)
+    else posthog.group(WORKSPACE_GROUP, String(workspaceId))
 }
 
 // The queue goes out first: reset empties it, and a sign-out right after a sign-in would lose the

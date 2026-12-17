@@ -1,12 +1,13 @@
 import type { QueuedMessage } from '@rerun/contracts'
-import { act, fireEvent, render, screen } from '@testing-library/react-native'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native'
 import type { UIMessage } from 'ai'
-import { useMemo } from 'react'
-import { Alert, Platform } from 'react-native'
+import { useMemo, type ReactNode } from 'react'
+import { Alert, AppState, Platform } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 
 import { ConversationPane, type ChatCoworker } from '@/components/chat/ConversationPane'
 import type { ThreadItem } from '@/components/chat/threads/general-threads'
+import type { VoiceSender } from '@/components/chat/useVoiceMessage'
 
 // What one conversation on screen shows and does, whatever page holds it: its loading, failed and
 // empty states, the block that waits on an answer, what a send does while a run holds the
@@ -14,7 +15,7 @@ import type { ThreadItem } from '@/components/chat/threads/general-threads'
 // composer is the real one.
 
 type ChatOptions = { onRefused?: (text: string, behindRunId: string | null) => void; onSessionCreated?: (id: string) => void; initialSessionId: string | null }
-type ChatState = { messages: UIMessage[]; busy: boolean; status: string; history: 'loading' | 'ready' | 'error'; fresh: boolean; error: Error | undefined; sessionId: string | null }
+type ChatState = { messages: UIMessage[]; busy: boolean; status: string; history: 'loading' | 'ready' | 'error'; fresh: boolean; error: Error | undefined; replayedError: string | null; sessionId: string | null }
 
 const mockChat = {
     state: null as unknown as ChatState,
@@ -30,6 +31,8 @@ const mockChat = {
 }
 const mockQueue = { queue: [] as QueuedMessage[], restoredIds: [] as string[], enqueue: jest.fn(), remove: jest.fn(), promote: jest.fn(), rebind: jest.fn(), clear: jest.fn() }
 const mockDrafts = new Map<string, string>()
+const mockUploadChatFile = jest.fn((..._args: unknown[]) => Promise.resolve(''))
+const mockReturnKey = { press: () => {} }
 
 jest.mock('@/chat/useCoworkerChat', () => {
     const { useState } = jest.requireActual<typeof import('react')>('react')
@@ -119,7 +122,46 @@ jest.mock('@/components/chat/screen/useAgentScreen', () => {
 })
 jest.mock('@/components/chat/screen/useTakeoverRequest', () => ({ useTakeoverRequest: () => undefined }))
 jest.mock('@/notifications/push', () => ({ askForPushOnce: async () => {}, setConversationOnScreen: () => {} }))
-jest.mock('@/api/uploads', () => ({}))
+jest.mock('@/api/uploads', () => ({ uploadChatFile: (...args: unknown[]) => mockUploadChatFile(...args), uploadVoiceRecording: jest.fn(async () => 'chat/voice.m4a'), transcribeRecording: jest.fn(async () => 'How far along are you?') }))
+// The real composer, its props kept: a recording cannot run in Jest, so the test drives its sender.
+jest.mock('@/components/chat/Composer', () => {
+    const { createElement } = jest.requireActual<typeof import('react')>('react')
+    const actual = jest.requireActual<typeof import('@/components/chat/Composer')>('@/components/chat/Composer')
+    const lastProps: { current: Parameters<typeof actual.Composer>[0] | null } = { current: null }
+    return {
+        ...actual,
+        mockComposerProps: lastProps,
+        Composer: (props: Parameters<typeof actual.Composer>[0]) => {
+            lastProps.current = props
+            return createElement(actual.Composer, props)
+        },
+    }
+})
+jest.mock('@/api/side-question', () => ({ askSideQuestion: jest.fn(async () => 'Halfway.') }))
+// The attach menu is a SwiftUI host, which Jest cannot mount: its rows are drawn as plain buttons.
+jest.mock('@/components/ui/NativeMenu', () => {
+    const { createElement } = jest.requireActual<typeof import('react')>('react')
+    const { Pressable, View } = jest.requireActual<typeof import('react-native')>('react-native')
+    return {
+        NativeMenu: ({ trigger, children }: { trigger: ReactNode; children: ReactNode }) => createElement(View, null, trigger, children),
+        MenuItem: ({ label, onPress }: { label: string; onPress: () => void }) => createElement(Pressable, { accessibilityLabel: label, accessibilityRole: 'button', onPress }),
+        MenuToggle: () => null,
+        MenuSection: ({ children }: { children: ReactNode }) => children,
+        SubMenu: ({ children }: { children: ReactNode }) => children,
+    }
+})
+// The hardware Return key sends as the Send button does, without a press of its own to wrap in act():
+// the test sends several times while the files are still on their way.
+jest.mock('@/chat/composer-paste', () => ({
+    addPasteImagesListener: () => () => {},
+    addHardwareReturnListener: (listener: () => void) => {
+        mockReturnKey.press = listener
+        return () => {}
+    },
+}))
+jest.mock('expo-document-picker', () => ({
+    getDocumentAsync: async () => ({ canceled: false, assets: [{ uri: 'file:///cache/brief.pdf', name: 'brief.pdf', mimeType: 'application/pdf', size: 2048 }] }),
+}))
 jest.mock('@/api/chat', () => ({ acknowledgeAlert: jest.fn(async () => {}), cancelSubRun: jest.fn(async () => {}), fetchRoutineOffer: jest.fn(async () => null), decideRoutineOffer: jest.fn(async () => null) }))
 jest.mock('@/lib/analytics', () => ({ track: () => {} }))
 jest.mock('expo-router', () => {
@@ -136,7 +178,7 @@ jest.mock('react-native-svg', () => {
 
 const PULSE: ChatCoworker = { id: 'agent-1', kind: 'coworker', name: 'Pulse', role: '', status: 'idle' }
 const FOREMAN: ChatCoworker = { id: 'foreman', kind: 'foreman', name: 'Chief of Staff', role: '', status: 'idle' }
-const endpoints = { agentId: 'agent-1', sendPath: '/api/chat', sendBody: () => ({}), bornSessionOf: () => null, messages: async () => ({ messages: [], etag: null, updatedAt: null }), activeRun: async () => null, stop: async () => {}, fileOwner: () => ({ kind: 'agent' as const, agentId: 'agent-1' }) }
+const endpoints = { agentId: 'agent-1', sendPath: '/api/chat', sendBody: () => ({}), bornSessionOf: () => null, messages: async () => ({ messages: [], etag: null, updatedAt: null }), activeRun: async () => ({ runId: null }), stop: async () => {}, fileOwner: () => ({ kind: 'agent' as const, agentId: 'agent-1' }) }
 const makeEndpoints = () => endpoints as never
 
 const said = (id: string, role: 'user' | 'assistant', text: string): UIMessage => ({ id, role, parts: [{ type: 'text', text }] })
@@ -145,7 +187,7 @@ const callingUnknown: UIMessage = { id: 'a3', role: 'assistant', parts: [{ type:
 const conversation = [said('u1', 'user', 'Hi Pulse'), said('a1', 'assistant', 'Hello Ada')]
 
 function chatIs(state: Partial<ChatState>) {
-    mockChat.state = { messages: conversation, busy: false, status: 'ready', history: 'ready', fresh: true, error: undefined, sessionId: 's1', ...state }
+    mockChat.state = { messages: conversation, busy: false, status: 'ready', history: 'ready', fresh: true, error: undefined, replayedError: null, sessionId: 's1', ...state }
 }
 
 type PaneOptions = Partial<{ coworker: ChatCoworker; status: Parameters<typeof ConversationPane>[0]['status']; initialMessage: string; threads: ThreadItem[]; onStatusChange: () => void; onRunFinished: () => void }>
@@ -239,6 +281,30 @@ describeOnIos('what a conversation shows', () => {
         expect(screen.getByText('The provider is overloaded')).toBeTruthy()
         await fireEvent.press(screen.getByTestId('error-card'))
         expect(mockChat.regenerate).toHaveBeenCalledTimes(1)
+    })
+
+    describe('a conversation that stopped on an error before it was opened', () => {
+        const appState = Object.getOwnPropertyDescriptor(AppState, 'currentState')!
+        beforeEach(() => Object.defineProperty(AppState, 'currentState', { value: 'active', configurable: true }))
+        afterEach(() => Object.defineProperty(AppState, 'currentState', appState))
+
+        it('shows why it stopped, then sets it back to rest and reads the list again', async () => {
+            const { acknowledgeAlert } = jest.requireMock<{ acknowledgeAlert: jest.Mock }>('@/api/chat')
+            const onStatusChange = jest.fn()
+            chatIs({ replayedError: 'Hit 5-hour usage limit' })
+            await openPane({ status: 'error', onStatusChange })
+            expect(screen.getByText('Hit 5-hour usage limit')).toBeTruthy()
+            expect(acknowledgeAlert).toHaveBeenCalledTimes(1)
+            expect(acknowledgeAlert).toHaveBeenCalledWith(expect.objectContaining({ workspaceId: expect.any(Number) }), 's1')
+            expect(onStatusChange).toHaveBeenCalledTimes(1)
+        })
+
+        it('stays in error while nothing on screen says why', async () => {
+            const { acknowledgeAlert } = jest.requireMock<{ acknowledgeAlert: jest.Mock }>('@/api/chat')
+            await openPane({ status: 'error' })
+            expect(screen.queryByTestId('error-card')).toBeNull()
+            expect(acknowledgeAlert).not.toHaveBeenCalled()
+        })
     })
 })
 
@@ -347,6 +413,25 @@ describeOnIos('sending', () => {
         expect(mockChat.send).toHaveBeenCalledWith('Find my invoices', undefined)
     })
 
+    it('sends the files once when sent again while they upload', async () => {
+        let arrive = (_path: string) => {}
+        mockUploadChatFile.mockImplementation(() => new Promise<string>(resolve => (arrive = resolve)))
+        await openPane()
+        await fireEvent.press(screen.getByLabelText('Files'))
+        await waitFor(() => expect(screen.getByText('brief.pdf')).toBeTruthy())
+        await type('Here is the brief')
+        await fireEvent(composerInput(), 'focus')
+        await act(async () => {
+            mockReturnKey.press()
+            mockReturnKey.press()
+            mockReturnKey.press()
+        })
+        expect(screen.getByLabelText('Send')).toBeBusy()
+        expect(mockUploadChatFile).toHaveBeenCalledTimes(1)
+        await act(async () => arrive('chat-uploads/brief.pdf'))
+        await waitFor(() => expect(mockChat.send).toHaveBeenCalledTimes(1))
+    })
+
     it('queues what is sent while a run holds the conversation, behind that run', async () => {
         chatIs({ busy: true, status: 'streaming' })
         mockChat.activeRunId.mockReturnValue('run-7')
@@ -373,6 +458,31 @@ describeOnIos('sending', () => {
         expect(mockChat.stop).toHaveBeenCalledTimes(1)
         expect(alert).toHaveBeenCalledWith('Could not stop this run', expect.any(String))
         alert.mockRestore()
+    })
+})
+
+describeOnIos('a question on the side', () => {
+    const voiceOf = () => jest.requireMock<{ mockComposerProps: { current: { voice?: VoiceSender } | null } }>('@/components/chat/Composer').mockComposerProps.current?.voice
+
+    it('asks a spoken question on the side, without keeping its audio nor sending it to the conversation', async () => {
+        const { askSideQuestion } = jest.requireMock<{ askSideQuestion: jest.Mock }>('@/api/side-question')
+        const { uploadVoiceRecording } = jest.requireMock<{ uploadVoiceRecording: jest.Mock }>('@/api/uploads')
+        await openPane({ status: 'working' })
+        await type('/btw ')
+        expect(screen.getByText('Ask without stopping Pulse')).toBeTruthy()
+
+        const voice = voiceOf()
+        expect(voice?.upload).toBeUndefined()
+        await act(async () => voice?.send('How far along are you?'))
+
+        expect(askSideQuestion).toHaveBeenCalledWith(expect.anything(), { kind: 'coworker', agentId: 'agent-1' }, 's1', 'How far along are you?', expect.anything())
+        expect(uploadVoiceRecording).not.toHaveBeenCalled()
+        expect(mockChat.send).not.toHaveBeenCalled()
+    })
+
+    it('keeps the audio of a voice message outside of it', async () => {
+        await openPane()
+        expect(voiceOf()?.upload).toEqual(expect.any(Function))
     })
 })
 

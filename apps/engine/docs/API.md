@@ -1125,6 +1125,10 @@ Errors, before the stream opens:
   setup already runs in another conversation.
 - `409 { "error": "this conversation is archived", "code": "session_archived", "sessionId" }` for a
   session archived with `PATCH /agents/:id/sessions/:sid`, until it is restored.
+- `403 { "error": "...", "code": "approver_only", "approver": { "id", "name" } }` when the session
+  waits on a `request_approval` card addressed to the agent's `approver` and `author.id` is someone
+  else: only that member's message goes in until they answer. Clearing or changing `approver`
+  frees the cards it addressed.
 
 A client that lost the stream picks it up with `GET /agents/:id/runs/:rid/stream`.
 
@@ -1159,7 +1163,8 @@ List the agent's sessions, most recently updated first.
 ```
 
 `originAgentId` and `originSessionId` name the coworker and conversation that opened it through
-`call_agent`.
+`call_agent`. When that call was not waited for, its failure, or the end of a run a person starts in it to
+answer a card it stopped on, wakes the caller in that conversation with a run whose `triggerSource` is `call_end`.
 
 ### `GET /agents/:id/sessions/:sid`
 
@@ -2004,7 +2009,9 @@ them out: it only holds the agent's own turns.
 One run plus its final assistant `output` (the text produced during the run, from the session
 transcript). For a script's run, `output` is the end of what the command printed. `toolCallCount` and
 `lastToolCallAt` are the tool calls written so far and when the last of them came back (`null` before
-the first): on `claude` and `codex` they move while the turn runs, see `/tools` below. `404` if the run is unknown or belongs to another agent.
+the first): on `claude` and `codex` they move while the turn runs, see `/tools` below. `originAgentId` and
+`originSessionId` name the agent and the session that called this run through `call_agent`, `null` for
+a run nobody called. `404` if the run is unknown or belongs to another agent.
 
 To see the full transcript (tool calls included), use the run's `sessionId` with
 `GET /agents/:id/sessions/:sid/messages`.
@@ -2026,6 +2033,10 @@ three minutes; `204` after that, or when the run is unknown.
 A compaction adds a row of its own for its summary call, with `finishReason` `"compaction"` and no
 tool call. It carries the `stepNumber` of the step it follows, `0` when it ran before the turn, so
 it shares that number with a model step.
+
+On `claude` and `codex` the CLI runs the whole turn as one step. A turn stopped or failed before its
+end still leaves that step, with `finishReason` `"cancelled"` or `"error"` and the tokens of the model
+calls the CLI reported so far.
 
 ### `GET /agents/:id/runs/:rid/tools`
 

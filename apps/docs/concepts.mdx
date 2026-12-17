@@ -151,6 +151,8 @@ The open standard Rerun apps are built on. When the library does not have what y
 
 One execution of a coworker. It starts when you send a message, when a routine fires, when a webhook is called, or when another coworker calls it. It ends when the coworker is done, when it fails, when you cancel it, or when it pauses to ask you something.
 
+A coworker that hands a task to another one without waiting for the answer hears back when that task fails, or when it ends after you answered what the other coworker asked you: it wakes up in the conversation it sent the task from, under a divider that names the other coworker, with the report one click away. It then does that part itself, hands it to someone else, or tells you what blocks it. It is not woken for a task that simply went through.
+
 A run also stops by itself when the coworker calls the same tool 20 times in a row with the same input and gets the same answer each time: some models, often the smaller ones, can go round in circles like this for hours. The chat says the coworker got stuck in a loop and offers to switch model or try again.
 
 Every run records its steps, its tool calls, its tokens, its cost and who started it. Read them in the **Monitoring** and **Logs** tabs of the coworker's **Activity** screen, for every coworker at once in [Usage](/usage), or with [`get_run`](/api/tools/runs#get_run).
@@ -169,7 +171,7 @@ Rename a thread wherever you use Rerun, and the new name shows on every device. 
 
 A message you send while the coworker is still answering waits above the message box, marked **Queued**, and leaves on its own once the run ends. Write as many as you like: each waits on its own line, in the order you wrote them, under **Queued** with their count. They leave one by one: the first once the run ends, the next once the coworker has answered the first, and so on. They stay in line if you reload the page or close the app meanwhile.
 
-On each line, the arrow stops the run and sends that message at once, the others keep waiting; the cross removes it. **Clear** removes them all. When you come back to a conversation whose run is over, what was still waiting does not leave on its own: it goes back into the message box, as one message, for you to read again and send. If you already started writing there, it stays in line instead, and its arrow sends it.
+On each line, the arrow stops the run and sends that message at once, the others keep waiting; the cross removes it. **Clear** removes them all. <kbd>⌘</kbd> <kbd>Enter</kbd> (<kbd>Ctrl</kbd> <kbd>Enter</kbd> on Windows and Linux) does the same from the message box: it stops the run and sends what you just wrote, or the first message in line when the box is empty. When you come back to a conversation whose run is over, what was still waiting does not leave on its own: it goes back into the message box, as one message, for you to read again and send. If you already started writing there, it stays in line instead, and its arrow sends it.
 
 ### Edit, delete and copy a message
 
@@ -195,9 +197,9 @@ The quote sits above the message box with who wrote it; the cross or <kbd>Esc</k
 
 ### Ask on the side
 
-Ask a coworker a quick question while it works, without stopping it: type `/btw` followed by a space at the start of the message box, or type `/` and pick **Ask on the side** at the top of the menu, above the skills. The box shows **/btw** above it; <kbd>Esc</kbd>, <kbd>⌫</kbd> in the empty box or the cross takes you back to a normal message.
+Ask a coworker a quick question while it works, without stopping it: click <kbd>@</kbd> at the bottom of the message box and pick **Ask on the side**, type `/btw` followed by a space at the start of the message box, or type `/` and pick **Ask on the side** at the top of the menu, above the skills. The box shows **/btw** above it; <kbd>Esc</kbd>, <kbd>⌫</kbd> in the empty box or the cross takes you back to a normal message.
 
-Press <kbd>Enter</kbd> and the answer opens in a card above the message box, while the run goes on above it, its **Stop** still there. The coworker answers from the conversation and from what it has done so far in this run, in a few sentences, with no tool. Neither the question nor the answer is added to the conversation: the coworker never reads them again, and they are not in its history. One question at a time: a new one replaces the card, and the cross or <kbd>Esc</kbd> closes it for good. It also works when nothing runs, and in your Chief of Staff's conversations.
+Press <kbd>Enter</kbd>, or click the microphone and say the question, and the answer opens in a card above the message box, while the run goes on above it, its **Stop** still there. The coworker answers from the conversation and from what it has done so far in this run, in a few sentences, with no tool. Neither the question nor the answer is added to the conversation: the coworker never reads them again, and they are not in its history. One question at a time: a new one replaces the card, and the cross or <kbd>Esc</kbd> closes it for good. It also works when nothing runs, and in your Chief of Staff's conversations.
 
 The question runs on the model picked for the conversation and is paid like a message on that model, with the conversation it reads: from your Rerun credits when it runs on Rerun. A question holds up to 4,000 characters, and the coworker reads the most recent part of a long conversation. On a self-hosted install, it needs an engine updated since it shipped.
 

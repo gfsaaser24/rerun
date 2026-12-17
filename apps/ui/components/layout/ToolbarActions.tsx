@@ -2,7 +2,9 @@
 
 import { BillingDialog } from '@rerun/cloud/billing.client'
 import { ToolbarAcademyDialog } from '@/components/academy/AcademyDialog'
+import { DISCORD_INVITE_URL } from '@/components/community/DiscordCornerCard'
 import { NotificationPermissionDialog } from '@/components/dialogs/NotificationPermissionDialog'
+import { FoundPlans } from '@/components/connections/found-plans/FoundPlansMount'
 import { PlanNudge } from '@/components/dialogs/subscription-offer/PlanNudge'
 import { ShortcutsDialog } from '@/components/dialogs/ShortcutsDialog'
 import { MobileAppDialog } from '@/components/mobile-app/MobileAppDialog'
@@ -89,7 +91,7 @@ export function HelpMenuItems({ onOpenGettingStarted }: { onOpenGettingStarted: 
             )}
             {!isWhiteLabel(brand) && (
                 <DropdownMenuItem asChild className="gap-2 text-muted-foreground">
-                    <a href="https://discord.gg/cJUUgdTg5p" target="_blank" rel="noopener noreferrer">
+                    <a href={DISCORD_INVITE_URL} target="_blank" rel="noopener noreferrer">
                         <UsersIcon className="size-4" />
                         {t('community')}
                     </a>
@@ -131,6 +133,7 @@ export function ToolbarDialogs() {
             {billing && <BillingDialog />}
             {offerMobileApp && <MobileAppDialog />}
             <NotificationPermissionDialog />
+            <FoundPlans />
             <PlanNudge />
             <ShortcutsDialog />
             {RERUN_CLOUD && <ToolbarAcademyDialog />}

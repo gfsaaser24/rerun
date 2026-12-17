@@ -1,7 +1,7 @@
 import 'server-only'
 
 import { captureServer, deterministicUuid } from '@rerun/analytics/server'
-import { RERUN_CONNECTION_ID, type VaultItemSummary } from '@rerun/contracts'
+import { DAY_MS, RERUN_CONNECTION_ID, type VaultItemSummary } from '@rerun/contracts'
 
 import type { Database } from '@/app/api/database.types'
 import { isSubscriptionEntitled } from '@rerun/cloud/billing'
@@ -73,7 +73,7 @@ export async function reportGettingStartedSteps(supabase: ServiceRoleClient, wor
         const owner = await resolveWorkspaceOwner(workspaceId)
         if (!owner) return
         for (const row of data) {
-            await captureServer(owner.email, 'getting_started_step_completed', { step: row.item }, { uuid: deterministicUuid(`getting_started:${workspaceId}:${row.item}`), timestamp: new Date(row.done_at) })
+            await captureServer(owner.email, 'getting_started_step_completed', { step: row.item }, { uuid: deterministicUuid(`getting_started:${workspaceId}:${row.item}`), timestamp: new Date(row.done_at), workspaceId })
         }
     } catch (err) {
         console.error('[getting started] step capture failed', err)
@@ -96,7 +96,7 @@ export async function skipGettingStartedStep(supabase: ServiceRoleClient, worksp
 
     try {
         const owner = await resolveWorkspaceOwner(workspaceId)
-        if (owner) await captureServer(owner.email, 'getting_started_step_skipped', { step }, { uuid: deterministicUuid(`getting_started_skipped:${workspaceId}:${step}`) })
+        if (owner) await captureServer(owner.email, 'getting_started_step_skipped', { step }, { uuid: deterministicUuid(`getting_started_skipped:${workspaceId}:${step}`), workspaceId })
     } catch (err) {
         console.error('[getting started] skip capture failed', err)
     }
@@ -209,8 +209,6 @@ export async function catchUpPaymentMethod(supabase: ServiceRoleClient, workspac
 
 const STEP_KEYS: Record<RewardedStepId, string> = { ai_provider: 'ai', work_tool: 'tool', invite: 'invite' }
 
-const DAY_MS = 24 * 60 * 60_000
-
 /**
  * Adds a trial day for each rewarded step that is done and has not had its day, while a trial runs
  * and under the ceiling every extension shares. Each day is claimed by its row before Stripe is
@@ -262,7 +260,7 @@ async function grantStepDay(supabase: ServiceRoleClient, workspaceId: number, su
 
     try {
         const owner = await resolveWorkspaceOwner(workspaceId)
-        if (owner) await captureServer(owner.email, 'trial_extended', { days: DAYS_PER_STEP, source: 'getting_started', step }, { uuid: deterministicUuid(`trial_extended:getting_started:${workspaceId}:${step}`) })
+        if (owner) await captureServer(owner.email, 'trial_extended', { days: DAYS_PER_STEP, source: 'getting_started', step }, { uuid: deterministicUuid(`trial_extended:getting_started:${workspaceId}:${step}`), workspaceId })
     } catch (err) {
         console.error('[getting started] reward capture failed', err)
     }

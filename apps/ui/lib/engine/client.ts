@@ -14,6 +14,7 @@ export {
     supportsBrowserAllowedSites,
     supportsBrowserFreshSession,
     supportsBrowserKeepConsentBanners,
+    supportsApprover,
     supportsAgentBackups,
     supportsAgentCompaction,
     supportsModelRoutes,
@@ -51,6 +52,7 @@ export {
     supportsStreamedUploads,
     supportsVault,
     supportsVaultInstance,
+    supportsVaultOAuthClient,
     supportsVaultRename,
 } from './client/capabilities'
 
